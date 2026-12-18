@@ -356,11 +356,12 @@
   function method(sec) {
     var steps = anims('method-step', sec), n = steps.length;
     var host = $('[data-anim="helix"]', sec);
-    if (!n || reduce || !hasGsap) return;
+    // the pinned layout is on from first paint (html.is-pin-ready, set in the head) so nothing shifts after load;
+    // drop it when the pin cannot run
+    if (!n || reduce || !hasGsap) { root.classList.remove('is-pin-ready'); return; }
     var FACTOR = n + 1, WIN = 0.32, cur = -2, armed = false, gl = null, scroll = 0, enter = 0;
     var bgs = steps.map(function (s) { return $('.method__bg', s); });
     var ease = function (t) { return t * t * (3 - 2 * t); };
-    sec.classList.add('is-pinned');
 
     function scale() {
       var w = sec.clientWidth, h = screenH(), hs = clamp(Math.min(w / 1440, h / 931), 0.5, 1.35), hy = 0;
