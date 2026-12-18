@@ -1,5 +1,5 @@
 /*!
- * Silal · Innovation Oasis · motion.js v1.0.2
+ * Silal · Innovation Oasis · motion.js v1.0.3
  * One file for all motion and small UI behaviour. Driven by data-anim attributes,
  * one function per animation type (see ANIMATIONS at the bottom).
  *
@@ -243,10 +243,16 @@
     // inactive slides stay display:none (their lazy images are not fetched) until the page has loaded
     function prime() { slides.forEach(function (s) { s.classList.add('is-ready'); }); }
     if (document.readyState === 'complete') prime(); else window.addEventListener('load', prime);
+    var waiting = -1;
     function show(n) {
-      var prev = slides[i]; i = n;
-      var s = slides[i];
+      var s = slides[n], im = $('img', s);
       s.classList.add('is-ready');
+      // never fade to a photo that is still loading (slow networks): wait for it, the current slide stays meanwhile
+      if (im && !(im.complete && im.naturalWidth)) {
+        if (waiting !== n) { waiting = n; im.addEventListener('load', function () { waiting = -1; show(n); }, { once: true }); }
+        return;
+      }
+      var prev = slides[i]; i = n;
       s.classList.remove('is-run'); void s.offsetWidth; s.classList.add('is-run', 'is-active');
       if (prev && prev !== s) { prev.classList.remove('is-active'); window.setTimeout(function () { if (!prev.classList.contains('is-active')) prev.classList.remove('is-run'); }, 1900); }
     }
@@ -512,6 +518,7 @@
     if (n < 2 || !left) return;
     var wide = window.matchMedia('(min-width: 992px)');
     var cur = -1, photos = [], k = 0, timer = null, model = null, prog = 0, pinned = false, len = 0, raf = 0;
+    var under = -1, fadeTimer = null, near = false;
     sec.classList.add('is-enhanced');
 
     var tabs = make('div', 'site-tour__tabs');
@@ -548,14 +555,52 @@
       window.clearTimeout(timer);
       if (m > 1 && !reduce) timer = window.setTimeout(function () { show(k + 1); }, 6000);
     }
+    // photo change = crossfade: the last place whose photo is on screen stays underneath (media only) while the new
+    // place's photo fades in over it, and the fade starts only once that photo is decoded, so no empty frame shows
+    function ready(im, cb) {
+      var done = false;
+      function go() { if (done) return; done = true; if (im.decode) im.decode().then(cb, cb); else cb(); }
+      if (im.complete && im.naturalWidth) { go(); return; }
+      im.addEventListener('load', go, { once: true }); im.addEventListener('error', go, { once: true });
+      window.setTimeout(go, 1500);
+    }
+    function preload(i) {
+      // eager images load even while their place is hidden; lazy ones would wait until shown
+      [i - 1, i, i + 1].forEach(function (j) {
+        if (j < 0 || j >= n) return;
+        $$('.site-place__photo', places[j]).forEach(function (im, m) { if (j === i || m === 0) im.loading = 'eager'; });
+      });
+    }
+    function crossfade(was, i) {
+      var pl = places[i];
+      if (was >= 0 && !places[was].classList.contains('is-entering')) under = was; // a place still waiting for its photo never goes underneath
+      if (under === i) under = -1;
+      places.forEach(function (pl, j) { pl.classList.toggle('is-under', j === under); });
+      window.clearTimeout(fadeTimer);
+      if (reduce || was < 0 || under < 0) { pl.classList.remove('is-entering'); return; }
+      pl.classList.add('is-entering');
+      ready(photos[0] || pl, function () {
+        if (cur !== i) return;
+        window.requestAnimationFrame(function () {
+          if (cur !== i) return;
+          pl.classList.remove('is-entering');
+          fadeTimer = window.setTimeout(function () {
+            if (cur !== i) return;
+            places.forEach(function (p) { p.classList.remove('is-under'); }); under = -1;
+          }, 950);
+        });
+      });
+    }
     function setPlace(i) {
       if (i === cur) return;
+      var was = cur;
       cur = i;
       places.forEach(function (pl, j) { pl.classList.toggle('is-active', j === i); });
       Array.prototype.forEach.call(tabs.children, function (b, j) { b.setAttribute('aria-current', j === i ? 'true' : 'false'); });
       var media = $('.site-place__media', places[i]);
       photos = $$('.site-place__photo', media);
-      photos.forEach(function (im) { im.loading = 'eager'; });
+      if (near) preload(i);
+      crossfade(was, i);
       thumbs.innerHTML = '';
       if (photos.length > 1) photos.forEach(function (im, j) {
         var b = button('site-tour__thumb', 'Photo ' + (j + 1), '<img src="' + im.getAttribute('src') + '" alt="" width="72" height="48" loading="lazy"><span class="site-tour__thumb-bar"><span class="site-tour__thumb-fill"></span></span>');
@@ -596,6 +641,16 @@
     setPlace(0);
     layout();
     onScroll(update); onResize(layout);
+    // photos of the current and neighbouring places start loading once the page has loaded and the section is near
+    function prime() {
+      if (!('IntersectionObserver' in window)) { near = true; preload(cur); return; }
+      var io = new IntersectionObserver(function (es) {
+        if (!es.some(function (e) { return e.isIntersecting; })) return;
+        io.disconnect(); near = true; preload(cur);
+      }, { rootMargin: '100% 0px' });
+      io.observe(sec);
+    }
+    if (document.readyState === 'complete') prime(); else window.addEventListener('load', prime);
 
     if (stage) when3D(sec, '600px', function () {
       if (!window.mountSite) return;
