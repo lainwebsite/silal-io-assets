@@ -1,5 +1,5 @@
 /*!
- * Silal · Innovation Oasis · motion.js v1.0.0
+ * Silal · Innovation Oasis · motion.js v1.0.2
  * One file for all motion and small UI behaviour. Driven by data-anim attributes,
  * one function per animation type (see ANIMATIONS at the bottom).
  *
@@ -240,9 +240,13 @@
     var slides = $$('.hero__slide', sec), media = $('.hero__media', sec), i = 0, timer = null;
     if (reduce) return;
     if (slides.length) slides[0].classList.add('is-run');
+    // inactive slides stay display:none (their lazy images are not fetched) until the page has loaded
+    function prime() { slides.forEach(function (s) { s.classList.add('is-ready'); }); }
+    if (document.readyState === 'complete') prime(); else window.addEventListener('load', prime);
     function show(n) {
       var prev = slides[i]; i = n;
       var s = slides[i];
+      s.classList.add('is-ready');
       s.classList.remove('is-run'); void s.offsetWidth; s.classList.add('is-run', 'is-active');
       if (prev && prev !== s) { prev.classList.remove('is-active'); window.setTimeout(function () { if (!prev.classList.contains('is-active')) prev.classList.remove('is-run'); }, 1900); }
     }
