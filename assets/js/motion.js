@@ -1,5 +1,5 @@
 /*!
- * Silal · Innovation Oasis · motion.js v1.0.3
+ * Silal · Innovation Oasis · motion.js v1.0.4
  * One file for all motion and small UI behaviour. Driven by data-anim attributes,
  * one function per animation type (see ANIMATIONS at the bottom).
  *
@@ -201,8 +201,8 @@
   }
 
   /* ---------- line reveals (SplitText masks) ---------- */
-  // Home language: y 100%, 1 s, from "top 75%"; inner pages: y 135%, 1.1 s, from "top 90%", lines in view play on load
-  var PROFILE = $('[data-anim="hero"]') ? { y: 100, d: 1, start: 'top 75%', early: false } : { y: 135, d: 1.1, start: 'top 90%', early: true };
+  // Home language: y 120% (100% + the mask's bottom padding, so no letter tips show before the reveal), 1 s, from "top 75%"; inner pages: y 135%, 1.1 s, from "top 90%", lines in view play on load
+  var PROFILE = $('[data-anim="hero"]') ? { y: 120, d: 1, start: 'top 75%', early: false } : { y: 135, d: 1.1, start: 'top 90%', early: true };
   function splitLines(el, from) {
     var st = { lines: [], played: false };
     if (el.querySelector('a')) { // nested links would be cut into one link per line: reveal the block instead
@@ -214,12 +214,19 @@
       type: 'lines', mask: 'lines', autoSplit: true, aria: 'none',
       onSplit: function (self) {
         (self.masks || []).forEach(function (m) { m.classList.add('line-mask'); });
-        st.lines = self.lines; gsap.set(st.lines, { yPercent: st.played ? 0 : from });
+        st.lines = self.lines; gsap.set(st.lines, { yPercent: from });
+        if (st.played) run(); // split again (width or font change): carry on from the same moment, do not skip the reveal
       }
     });
+    function run() {
+      var t = gsap.ticker.time - st.start; // seconds since the reveal began, below 0 while it still waits
+      if (st.tween) st.tween.kill();
+      st.tween = gsap.to(st.lines, { yPercent: 0, duration: PROFILE.d, stagger: 0.1, delay: Math.max(0, -t), ease: 'power3.out' });
+      if (t > 0) st.tween.time(Math.min(t, st.tween.duration()));
+    }
     st.play = function (delay) {
       if (st.played) return; st.played = true;
-      gsap.to(st.lines, { yPercent: 0, duration: PROFILE.d, stagger: 0.1, delay: delay || 0, ease: 'power3.out' });
+      st.start = gsap.ticker.time + (delay || 0); run();
     };
     return st;
   }
